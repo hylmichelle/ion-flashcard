@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Ion Dictionary: Names & Formulae</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .perspective {
+            perspective: 1000px;
+        }
+        .card-inner {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            text-align: center;
+            transition: transform 0.6s;
+            transform-style: preserve-3d;
+            cursor: pointer;
+        }
+        .card-inner.is-flipped {
+            transform: rotateY(180deg);
+        }
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 1rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+        .card-back {
+            transform: rotateY(180deg);
+        }
+        sub, sup {
+            line-height: 0;
+        }
+        .active-filter {
+            background-color: #4f46e5 !important;
+            color: white !important;
+        }
+        .active-saved {
+            background-color: #fbbf24 !important;
+            color: white !important;
+        }
+        /* 禁止長按彈出選單，優化行動裝置體驗 */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen flex flex-col items-center py-10 font-sans">
+
+    <div class="max-w-md w-full px-4 flex flex-col min-h-[90vh]">
+        <!-- 標題與進度 -->
+        <header class="text-center mb-6">
+            <h1 class="text-2xl font-bold text-indigo-600 mb-1 leading-tight">The Ion Dictionary</h1>
+            <p class="text-[11px] text-slate-400 tracking-[0.2em] uppercase mb-4 font-semibold">Names & Formulae</p>
+            
+            <!-- 模式切換與過濾器 -->
+            <div class="flex flex-wrap justify-center gap-2 mb-4">
+                <button id="filter-all" onclick="applyFilter('all')" class="active-filter px-3 py-1 rounded-full text-[10px] font-bold transition bg-slate-200 text-slate-600 uppercase tracking-wider">All</button>
+                <button id="filter-cation" onclick="applyFilter('cation')" class="px-3 py-1 rounded-full text-[10px] font-bold transition bg-slate-200 text-slate-600 uppercase tracking-wider">Cations (+)</button>
+                <button id="filter-anion" onclick="applyFilter('anion')" class="px-3 py-1 rounded-full text-[10px] font-bold transition bg-slate-200 text-slate-600 uppercase tracking-wider">Anions (-)</button>
+                <button id="mode-saved" onclick="applyFilter('saved')" class="px-3 py-1 rounded-full text-[10px] font-bold transition bg-slate-200 text-slate-600 uppercase tracking-wider">★ Saved</button>
+            </div>
+
+            <div class="mt-4 bg-slate-200 h-2 rounded-full overflow-hidden">
+                <div id="progress-bar" class="bg-indigo-500 h-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <p id="progress-text" class="text-xs mt-2 text-slate-400 font-bold tracking-tighter">0 / 0</p>
+        </header>
+
+        <!-- 卡片區域 -->
+        <div class="relative perspective h-80 mb-10">
+            <!-- 收藏按鈕 -->
+            <button onclick="toggleSaveCurrent(event)" class="absolute top-4 right-4 z-10 p-2 bg-white/80 rounded-full shadow-sm hover:scale-110 transition active:scale-95 border border-slate-100">
+                <svg id="star-icon" xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-slate-300"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            </button>
+
+            <!-- 語音按鈕 (TTS) -->
+            <button id="tts-button" onclick="speakCurrentName(event)" class="absolute top-4 left-4 z-10 p-2 bg-white/80 rounded-full shadow-sm hover:scale-110 transition active:scale-95 border border-slate-100">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H2v6h4l5 4V5z"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
+            </button>
+
+            <div id="card-inner" class="card-inner" onclick="toggleFlip()">
+                <!-- 正面：離子名稱 -->
+                <div class="card-face card-front bg-white border-2 border-indigo-100 p-6 text-center">
+                    <div>
+                        <span class="text-sm font-semibold text-indigo-400 uppercase tracking-widest">Name of Ion</span>
+                        <h2 id="ion-name" class="text-3xl font-bold text-slate-800 mt-2">Loading...</h2>
+                    </div>
+                </div>
+                <!-- 背面：化學式 -->
+                <div class="card-face card-back bg-indigo-600 border-2 border-indigo-700 p-6 text-center text-white">
+                    <div>
+                        <span class="text-sm font-semibold text-indigo-200 uppercase tracking-widest">Formula of Ion</span>
+                        <h2 id="ion-formula" class="text-5xl font-bold mt-2 leading-none">Loading...</h2>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 控制按鈕 -->
+        <div class="flex justify-between items-center gap-4">
+            <button onclick="prevCard()" class="flex-1 bg-white border border-slate-200 py-3 rounded-xl font-semibold text-slate-700 hover:bg-slate-50 transition shadow-sm active:scale-95">
+                Previous
+            </button>
+            <button onclick="shuffleCards()" class="p-3 bg-slate-100 rounded-xl hover:bg-slate-200 transition active:rotate-180 duration-500" title="Shuffle Deck">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 3 4 4-4 4"></path><path d="M20 7H9a4 4 0 0 0-4 4v1"></path><path d="m8 21-4-4 4-4"></path><path d="M4 17h11a4 4 0 0 0 4-4v-1"></path></svg>
+            </button>
+            <button onclick="nextCard()" class="flex-1 bg-indigo-600 py-3 rounded-xl font-semibold text-white hover:bg-indigo-700 transition shadow-md shadow-indigo-200 active:scale-95">
+                Next
+            </button>
+        </div>
+
+        <!-- 收藏列表操作 -->
+        <div id="saved-actions" class="hidden mt-8 flex justify-center">
+            <button onclick="clearSaved()" class="text-red-500 text-[10px] font-bold border border-red-200 px-3 py-1 rounded hover:bg-red-50 uppercase tracking-tighter">Clear All Saved</button>
+        </div>
+
+        <!-- 離子表切換 -->
+        <div class="mt-8 text-center">
+            <button onclick="toggleList()" class="text-indigo-500 hover:underline text-sm font-medium">View Full Ion Table</button>
+        </div>
+
+        <!-- 列表區域 -->
+        <div id="ion-list" class="hidden mt-6 bg-white rounded-xl shadow-inner p-4 border border-slate-100 max-h-96 overflow-y-auto mb-10">
+            <table class="w-full text-left text-sm">
+                <thead>
+                    <tr class="text-slate-400 border-b">
+                        <th class="py-2">Name</th>
+                        <th class="py-2 text-right">Formula</th>
+                    </tr>
+                </thead>
+                <tbody id="list-body">
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 頁尾 -->
+        <footer class="mt-auto pt-10 pb-4 text-center">
+            <p class="text-slate-400 text-[10px] tracking-wider uppercase font-medium">
+                All rights reserved by DSE.Chemspiration
+            </p>
+        </footer>
+    </div>
+
+    <script>
+        const allIons = [
+            // 陽離子 Cations
+            { id: 1, type: "cation", name: "Sodium ion", formula: "Na<sup>+</sup>" },
+            { id: 2, type: "cation", name: "Potassium ion", formula: "K<sup>+</sup>" },
+            { id: 3, type: "cation", name: "Copper(I) ion", formula: "Cu<sup>+</sup>" },
+            { id: 4, type: "cation", name: "Silver ion", formula: "Ag<sup>+</sup>" },
+            { id: 5, type: "cation", name: "Mercury(I) ion", formula: "Hg<sub>2</sub><sup>2+</sup>" },
+            { id: 6, type: "cation", name: "Hydrogen ion", formula: "H<sup>+</sup>" },
+            { id: 7, type: "cation", name: "Ammonium ion", formula: "NH<sub>4</sub><sup>+</sup>" },
+            { id: 8, type: "cation", name: "Magnesium ion", formula: "Mg<sup>2+</sup>" },
+            { id: 9, type: "cation", name: "Calcium ion", formula: "Ca<sup>2+</sup>" },
+            { id: 10, type: "cation", name: "Barium ion", formula: "Ba<sup>2+</sup>" },
+            { id: 11, type: "cation", name: "Lead(II) ion", formula: "Pb<sup>2+</sup>" },
+            { id: 12, type: "cation", name: "Iron(II) ion", formula: "Fe<sup>2+</sup>" },
+            { id: 13, type: "cation", name: "Cobalt(II) ion", formula: "Co<sup>2+</sup>" },
+            { id: 14, type: "cation", name: "Nickel(II) ion", formula: "Ni<sup>2+</sup>" },
+            { id: 15, type: "cation", name: "Manganese(II) ion", formula: "Mn<sup>2+</sup>" },
+            { id: 16, type: "cation", name: "Copper(II) ion", formula: "Cu<sup>2+</sup>" },
+            { id: 17, type: "cation", name: "Zinc ion", formula: "Zn<sup>2+</sup>" },
+            { id: 18, type: "cation", name: "Mercury(II) ion", formula: "Hg<sup>2+</sup>" },
+            { id: 19, type: "cation", name: "Aluminium ion", formula: "Al<sup>3+</sup>" },
+            { id: 20, type: "cation", name: "Iron(III) ion", formula: "Fe<sup>3+</sup>" },
+            { id: 21, type: "cation", name: "Chromium(III) ion", formula: "Cr<sup>3+</sup>" },
+            // 陰離子 Anions
+            { id: 22, type: "anion", name: "Hydride ion", formula: "H<sup>-</sup>" },
+            { id: 23, type: "anion", name: "Chloride ion", formula: "Cl<sup>-</sup>" },
+            { id: 24, type: "anion", name: "Bromide ion", formula: "Br<sup>-</sup>" },
+            { id: 25, type: "anion", name: "Iodide ion", formula: "I<sup>-</sup>" },
+            { id: 26, type: "anion", name: "Hydroxide ion", formula: "OH<sup>-</sup>" },
+            { id: 27, type: "anion", name: "Nitrate ion", formula: "NO<sub>3</sub><sup>-</sup>" },
+            { id: 28, type: "anion", name: "Nitrite ion", formula: "NO<sub>2</sub><sup>-</sup>" },
+            { id: 29, type: "anion", name: "Hydrogencarbonate ion", formula: "HCO<sub>3</sub><sup>-</sup>" },
+            { id: 30, type: "anion", name: "Hydrogensulphate ion", formula: "HSO<sub>4</sub><sup>-</sup>" },
+            { id: 31, type: "anion", name: "Cyanide ion", formula: "CN<sup>-</sup>" },
+            { id: 32, type: "anion", name: "Permanganate ion", formula: "MnO<sub>4</sub><sup>-</sup>" },
+            { id: 33, type: "anion", name: "Chlorate ion", formula: "ClO<sub>3</sub><sup>-</sup>" },
+            { id: 34, type: "anion", name: "Hypochlorite ion", formula: "ClO<sup>-</sup>" },
+            { id: 35, type: "anion", name: "Oxide ion", formula: "O<sup>2-</sup>" },
+            { id: 36, type: "anion", name: "Sulphide ion", formula: "S<sup>2-</sup>" },
+            { id: 37, type: "anion", name: "Sulphate ion", formula: "SO<sub>4</sub><sup>2-</sup>" },
+            { id: 38, type: "anion", name: "Sulphite ion", formula: "SO<sub>3</sub><sup>2-</sup>" },
+            { id: 39, type: "anion", name: "Thiosulphate ion", formula: "S<sub>2</sub>O<sub>3</sub><sup>2-</sup>" },
+            { id: 40, type: "anion", name: "Silicate ion", formula: "SiO<sub>3</sub><sup>2-</sup>" },
+            { id: 41, type: "anion", name: "Carbonate ion", formula: "CO<sub>3</sub><sup>2-</sup>" },
+            { id: 42, type: "anion", name: "Chromate ion", formula: "CrO<sub>4</sub><sup>2-</sup>" },
+            { id: 43, type: "anion", name: "Dichromate ion", formula: "Cr<sub>2</sub>O<sub>7</sub><sup>2-</sup>" },
+            { id: 44, type: "anion", name: "Nitride ion", formula: "N<sup>3-</sup>" },
+            { id: 45, type: "anion", name: "Phosphide ion", formula: "P<sup>3-</sup>" },
+            { id: 46, type: "anion", name: "Phosphate ion", formula: "PO<sub>4</sub><sup>3-</sup>" }
+        ];
+
+        let activeFilter = 'all'; 
+        let savedIds = JSON.parse(localStorage.getItem('savedIons') || '[]');
+        let currentIndex = 0;
+        let currentDeck = [...allIons];
+        let isFlipped = false;
+
+        function shuffleArray(array) {
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+            return array;
+        }
+
+        function toggleFlip() {
+            isFlipped = !isFlipped;
+            const cardInner = document.getElementById('card-inner');
+            const ttsButton = document.getElementById('tts-button');
+            
+            if (isFlipped) {
+                cardInner.classList.add('is-flipped');
+                ttsButton.style.display = 'none';
+            } else {
+                cardInner.classList.remove('is-flipped');
+                ttsButton.style.display = 'block';
+            }
+        }
+
+        function speakCurrentName(event) {
+            if (event) event.stopPropagation();
+            const currentIon = currentDeck[currentIndex];
+            if (!currentIon) return;
+
+            const utterance = new SpeechSynthesisUtterance(currentIon.name);
+            utterance.lang = 'en-US';
+            utterance.rate = 0.9;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function applyFilter(filter) {
+            activeFilter = filter;
+            
+            document.querySelectorAll('[id^="filter-"], #mode-saved').forEach(btn => btn.classList.remove('active-filter', 'active-saved'));
+            
+            if (filter === 'saved') {
+                document.getElementById('mode-saved').classList.add('active-saved');
+                currentDeck = allIons.filter(ion => savedIds.includes(ion.id));
+                if (currentDeck.length === 0) {
+                    alert("No saved ions yet! Click the star to save ions for later.");
+                    applyFilter('all');
+                    return;
+                }
+            } else {
+                const btn = document.getElementById(`filter-${filter}`);
+                if (btn) btn.classList.add('active-filter');
+                currentDeck = filter === 'all' ? [...allIons] : allIons.filter(ion => ion.type === filter);
+            }
+
+            document.getElementById('saved-actions').style.display = filter === 'saved' ? 'flex' : 'none';
+            
+            shuffleArray(currentDeck);
+            currentIndex = 0;
+            updateUI();
+        }
+
+        function toggleSaveCurrent(event) {
+            event.stopPropagation(); 
+            const currentIon = currentDeck[currentIndex];
+            const idIndex = savedIds.indexOf(currentIon.id);
+            
+            if (idIndex > -1) {
+                savedIds.splice(idIndex, 1);
+            } else {
+                savedIds.push(currentIon.id);
+            }
+            
+            localStorage.setItem('savedIons', JSON.stringify(savedIds));
+            updateStarUI();
+
+            if (activeFilter === 'saved') {
+                if (savedIds.length === 0) {
+                    applyFilter('all');
+                } else if (idIndex > -1) {
+                    currentDeck = currentDeck.filter(ion => ion.id !== currentIon.id);
+                    if (currentIndex >= currentDeck.length) currentIndex = 0;
+                    updateUI();
+                }
+            }
+        }
+
+        function updateStarUI() {
+            const currentIon = currentDeck[currentIndex];
+            const star = document.getElementById('star-icon');
+            if (currentIon && savedIds.includes(currentIon.id)) {
+                star.setAttribute('fill', '#fbbf24');
+                star.setAttribute('stroke', '#fbbf24');
+            } else {
+                star.setAttribute('fill', 'none');
+                star.setAttribute('stroke', 'currentColor');
+            }
+        }
+
+        function clearSaved() {
+            if(confirm("Are you sure you want to clear all saved ions?")) {
+                savedIds = [];
+                localStorage.setItem('savedIons', '[]');
+                applyFilter('all');
+            }
+        }
+
+        function updateUI() {
+            const cardInner = document.getElementById('card-inner');
+            const ttsButton = document.getElementById('tts-button');
+            const nameEl = document.getElementById('ion-name');
+            const formulaEl = document.getElementById('ion-formula');
+            const progressText = document.getElementById('progress-text');
+            const progressBar = document.getElementById('progress-bar');
+
+            isFlipped = false;
+            cardInner.classList.remove('is-flipped');
+            ttsButton.style.display = 'block';
+
+            setTimeout(() => {
+                if (currentDeck.length === 0) return;
+                const currentIon = currentDeck[currentIndex];
+                nameEl.textContent = currentIon.name;
+                formulaEl.innerHTML = currentIon.formula;
+                
+                const progress = ((currentIndex + 1) / currentDeck.length) * 100;
+                progressBar.style.width = `${progress}%`;
+                progressText.textContent = `${currentIndex + 1} / ${currentDeck.length}`;
+                updateStarUI();
+            }, 150);
+        }
+
+        function nextCard() {
+            if (currentIndex < currentDeck.length - 1) {
+                currentIndex++;
+            } else {
+                currentIndex = 0;
+            }
+            updateUI();
+        }
+
+        function prevCard() {
+            if (currentIndex > 0) {
+                currentIndex--;
+            } else {
+                currentIndex = currentDeck.length - 1;
+            }
+            updateUI();
+        }
+
+        function shuffleCards() {
+            shuffleArray(currentDeck);
+            currentIndex = 0;
+            updateUI();
+        }
+
+        function toggleList() {
+            document.getElementById('ion-list').classList.toggle('hidden');
+        }
+
+        function initList() {
+            const tbody = document.getElementById('list-body');
+            tbody.innerHTML = allIons.map(ion => `
+                <tr class="border-b border-slate-50">
+                    <td class="py-3 text-slate-700 font-medium">${ion.name}</td>
+                    <td class="py-3 text-right font-mono text-indigo-600">${ion.formula}</td>
+                </tr>
+            `).join('');
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowRight') nextCard();
+            if (e.key === 'ArrowLeft') prevCard();
+            if (e.key === ' ' || e.key === 'Enter') {
+                e.preventDefault();
+                toggleFlip();
+            }
+        });
+
+        window.onload = () => {
+            initList();
+            shuffleArray(currentDeck);
+            updateUI();
+        };
+    </script>
+</body>
+</html>
